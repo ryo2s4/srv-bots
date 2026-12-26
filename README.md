@@ -8,6 +8,8 @@ only the tracked files into `~/bots/<name>/` and never touches those paths.
 
 - `luna/` — the main bot (code only).
 - `religion/` — the Quran bot (code only).
+- `srv/` — SRV, the owner-only Discord control bot for `srv-agent` (code only).
+  See `srv/README.md` for commands, setup, and the `/control` tunnel security model.
 
 ## Deploy
 
@@ -19,6 +21,6 @@ Manual equivalent on the server:
 
 ```sh
 git -C ~/src/srv-bots pull --ff-only
-systemctl --user restart discord-bot@luna discord-bot@religion
+systemctl --user restart discord-bot@luna discord-bot@religion discord-bot@srv
 ```
 - Deploy pipeline verified 15:11:26
