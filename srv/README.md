@@ -52,6 +52,8 @@ tunnel can exist at a time.
    ```sh
    # Manual bootstrap before the updated srv-agent (which includes `srv` in its
    # deploy list) is live. Afterwards UI PULL syncs ~/bots/srv automatically.
+   # Note: ~/src/srv-bots talks to GitHub with the dedicated deploy key.
+   export GIT_SSH_COMMAND="ssh -i $HOME/.ssh/srv_bots_deploy -o IdentitiesOnly=yes -o BatchMode=yes"
    git -C ~/src/srv-bots pull --ff-only
    mkdir -p ~/bots/srv
    git -C ~/src/srv-bots archive HEAD srv | tar -x -C ~/bots

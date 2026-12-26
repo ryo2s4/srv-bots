@@ -20,7 +20,8 @@ restarts the bots, and rolls back automatically on failure.
 Manual equivalent on the server:
 
 ```sh
-git -C ~/src/srv-bots pull --ff-only
+GIT_SSH_COMMAND='ssh -i ~/.ssh/srv_bots_deploy -o IdentitiesOnly=yes -o BatchMode=yes' \
+  git -C ~/src/srv-bots pull --ff-only
 systemctl --user restart discord-bot@luna discord-bot@religion discord-bot@srv
 ```
 - Deploy pipeline verified 15:11:26
