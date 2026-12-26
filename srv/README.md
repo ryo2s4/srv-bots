@@ -7,8 +7,10 @@ It runs on the server and talks to `srv-agent` over loopback
 
 ## Commands
 
-All commands are ephemeral (only you can see them) and registered only inside
-the private guild in `GUILD_ID`.
+All commands are ephemeral (only you can see them) and restricted at runtime to
+`OWNER_IDS`; DMs are rejected. Commands register globally by default so the
+owner can use SRV in any server it is invited to. Set `GUILD_ID` if you want
+commands registered only in, and restricted to, one private server.
 
 | Command | What it does |
 | --- | --- |
@@ -43,10 +45,9 @@ tunnel can exist at a time.
 1. In the Discord Developer Portal, create an application named **SRV**, add a
    bot, reset/copy its token. No privileged intents are required or used
    (only `Guilds`).
-2. Create/choose your private Discord server and note:
-   - Server (guild) ID
-   - Your Discord user ID
-   - Application/client ID
+2. Note your Discord user ID and the Application/client ID. Optionally set
+   `GUILD_ID` to restrict SRV to a single private server; leave it empty for
+   global commands and owner-only access in any server.
 3. Install the bot source and config on `srv`:
 
    ```sh
@@ -63,17 +64,20 @@ tunnel can exist at a time.
    systemctl --user enable --now discord-bot@srv.service
    ```
 
-4. Invite the app to the private guild with scopes `bot applications.commands`
-   and minimal permissions **Send Messages + Embed Links** (18432).
-   SRV logs an invite URL on startup if registration fails because it is not in
-   the guild yet. Commands register guild-scoped and retry every 60s.
+4. Invite the app to any server where you want to use it with scopes
+   `bot applications.commands` and minimal permissions **Send Messages + Embed
+   Links** (18432). SRV logs an invite URL on startup when it is not in any
+   server yet (global mode) or not yet in `GUILD_ID` (guild mode). Global
+   command updates can take up to an hour for Discord to propagate. Commands
+   retry registration every 60s on error.
 
 ### `.env`
 
 ```dotenv
 DISCORD_TOKEN=...
 CLIENT_ID=...
-GUILD_ID=...
+# Optional: restrict to one server. Leave empty for global commands.
+GUILD_ID=
 OWNER_IDS=...            # comma-separated Discord user IDs
 SRV_AGENT_URL=http://127.0.0.1:8787
 CLOUDFLARED_BIN=/home/ryo2s/.local/bin/cloudflared
@@ -105,8 +109,10 @@ journalctl --user -u discord-bot@srv -f
 
 ## Security notes
 
-- Every command, button, select menu, modal, and autocomplete checks both
-  `GUILD_ID` and `OWNER_IDS` at runtime; DMs are disabled.
+- Every command, button, select menu, modal, and autocomplete checks
+  `OWNER_IDS` at runtime and rejects DMs. If `GUILD_ID` is set, it also only
+  works inside that guild; when empty, it works for the owner in any guild
+  where SRV is a member.
 - `SRV_AGENT_URL` must be a loopback URL; the bot refuses non-loopback agent
   addresses.
 - Destructive actions (Minecraft stop/restart, backup restore, bot restart) use

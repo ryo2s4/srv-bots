@@ -84,12 +84,12 @@ function loadConfig(env = process.env, options = {}) {
   const errors = [];
   const token = clean(env.DISCORD_TOKEN);
   const clientId = clean(env.CLIENT_ID);
-  const guildId = clean(env.GUILD_ID);
+  const guildId = clean(env.GUILD_ID) || null;
   const ownerIds = parseOwners(env.OWNER_IDS ?? env.OWNER_ID);
 
   if (!token || token === 'paste-bot-token-here') errors.push('DISCORD_TOKEN is missing');
   if (!isValidDiscordId(clientId)) errors.push('CLIENT_ID must be a Discord snowflake ID');
-  if (!isValidDiscordId(guildId)) errors.push('GUILD_ID must be a Discord snowflake ID');
+  if (guildId && !isValidDiscordId(guildId)) errors.push('GUILD_ID must be a Discord snowflake ID when set');
   if (ownerIds.size === 0) {
     errors.push('OWNER_IDS is missing');
   } else {

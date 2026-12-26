@@ -33,14 +33,14 @@ const handlers = createHandlers({ config, agent, tunnel, confirms, logger });
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 
 function inviteUrl() {
-  return (
-    'https://discord.com/oauth2/authorize' +
-    `?client_id=${config.clientId}` +
-    '&permissions=18432' +
-    '&integration_type=0' +
-    `&guild_id=${config.guildId}` +
-    '&scope=bot+applications.commands'
-  );
+  const params = new URLSearchParams({
+    client_id: config.clientId,
+    permissions: '18432',
+    integration_type: '0',
+    scope: 'bot applications.commands',
+  });
+  if (config.guildId) params.set('guild_id', config.guildId);
+  return `https://discord.com/oauth2/authorize?${params.toString()}`;
 }
 
 let registering = null;
@@ -51,10 +51,18 @@ async function registerCommands() {
   registering = (async () => {
     try {
       const data = commandData();
-      await client.application.commands.set(data, config.guildId);
-      logger.info(`[srv] registered ${data.length} commands in guild ${config.guildId}`);
-      if (!client.guilds.cache.has(config.guildId)) {
-        logger.warn(`[srv] SRV is not in guild ${config.guildId} yet — invite it: ${inviteUrl()}`);
+      if (config.guildId) {
+        await client.application.commands.set(data, config.guildId);
+        logger.info(`[srv] registered ${data.length} commands in guild ${config.guildId}`);
+        if (!client.guilds.cache.has(config.guildId)) {
+          logger.warn(`[srv] SRV is not in guild ${config.guildId} yet — invite it: ${inviteUrl()}`);
+        }
+      } else {
+        await client.application.commands.set(data);
+        logger.info(`[srv] registered ${data.length} commands globally (owner-only)`);
+        if (client.guilds.cache.size === 0) {
+          logger.info(`[srv] invite SRV to a Discord server: ${inviteUrl()}`);
+        }
       }
       if (retryTimer) {
         clearTimeout(retryTimer);
@@ -62,7 +70,7 @@ async function registerCommands() {
       }
     } catch (err) {
       logger.error(`[srv] command registration failed: ${err.message}`);
-      logger.error(`[srv] make sure SRV is invited to guild ${config.guildId}: ${inviteUrl()}`);
+      logger.error(`[srv] invite SRV to a server: ${inviteUrl()}`);
       if (!retryTimer) {
         retryTimer = setTimeout(() => {
           retryTimer = null;
@@ -88,7 +96,7 @@ client.once(Events.ClientReady, async () => {
 
 client.on(Events.GuildCreate, (guild) => {
   logger.info(`[srv] joined guild ${guild.id} (${guild.name})`);
-  if (guild.id === config.guildId) registerCommands().catch(() => {});
+  if (config.guildId && guild.id === config.guildId) registerCommands().catch(() => {});
 });
 
 client.on(Events.InteractionCreate, (interaction) => {

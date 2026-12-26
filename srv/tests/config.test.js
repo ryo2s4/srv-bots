@@ -48,12 +48,21 @@ test('loadConfig supports multiple owners, quotes, and overrides', () => {
   assert.equal(cfg.defaultControlMinutes, 5);
 });
 
+test('loadConfig defaults to global mode when GUILD_ID is omitted or blank', () => {
+  const { GUILD_ID: _ignored, ...withoutGuild } = BASE_ENV;
+  for (const env of [withoutGuild, { ...BASE_ENV, GUILD_ID: '' }, { ...BASE_ENV, GUILD_ID: '   ' }]) {
+    const cfg = loadConfig(env, { homeDir: '/home/tester', existsSync: () => false });
+    assert.equal(cfg.guildId, null);
+    assert.equal(cfg.ownerIds.has(BASE_ENV.OWNER_IDS), true);
+  }
+});
+
 test('loadConfig reports all missing config fields', () => {
   assert.throws(() => loadConfig({}, { homeDir: '/tmp', existsSync: () => false }), (err) => {
     assert.match(err.message, /DISCORD_TOKEN/);
     assert.match(err.message, /CLIENT_ID/);
-    assert.match(err.message, /GUILD_ID/);
     assert.match(err.message, /OWNER_IDS/);
+    assert.doesNotMatch(err.message, /GUILD_ID/);
     return true;
   });
 });

@@ -10,7 +10,10 @@ const PAST_TENSE = { start: 'Started', stop: 'Stopped', restart: 'Restarted' };
 
 function createHandlers({ config, agent, tunnel, confirms, logger = console }) {
   function isAllowed(interaction) {
-    return interaction.guildId === config.guildId && config.ownerIds.has(interaction.user?.id);
+    if (!config.ownerIds.has(interaction.user?.id)) return false;
+    if (!interaction.guildId) return false; // DMs are never allowed
+    if (config.guildId && interaction.guildId !== config.guildId) return false;
+    return true;
   }
 
   async function replyError(interaction, title, err) {

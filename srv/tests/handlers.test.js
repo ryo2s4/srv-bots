@@ -215,7 +215,7 @@ function embed(payload) {
   return typeof embeds[0].toJSON === 'function' ? embeds[0].toJSON() : embeds[0];
 }
 
-function setup() {
+function setup(overrides = {}) {
   const agent = makeAgent();
   const tunnel = new FakeTunnel();
   const confirms = new ConfirmStore({ cleanupMs: 100000 });
@@ -224,6 +224,7 @@ function setup() {
     ownerIds: new Set([OWNER, OTHER_OWNER]),
     botName: 'srv',
     defaultControlMinutes: 10,
+    ...overrides,
   };
   const handlers = createHandlers({
     config,
@@ -263,6 +264,36 @@ test('access control rejects outsiders, other guilds, and DMs before touching sr
     assert.equal(owner.deferOpts.flags, MessageFlags.Ephemeral);
     assert.match(embed(owner.edits.at(-1)).title, /ARCHYISO2/);
     assert.deepEqual(agent.calls.map((c) => c[0]), ['getStatus']);
+  } finally {
+    confirms.stop();
+  }
+});
+
+test('global mode allows the owner in any guild but still rejects outsiders and DMs', async () => {
+  const { agent, confirms, handlers } = setup({ guildId: null });
+  try {
+    const ownerA = makeInteraction('command', { commandName: 'status', guildId: '888888888888888888' });
+    await handlers.handleInteraction(ownerA);
+    assert.equal(ownerA.deferOpts.flags, MessageFlags.Ephemeral);
+    assert.match(embed(ownerA.edits.at(-1)).title, /ARCHYISO2/);
+
+    const ownerB = makeInteraction('command', { commandName: 'mc', guildId: '777777777777777777' });
+    await handlers.handleInteraction(ownerB);
+    assert.match(embed(ownerB.edits.at(-1)).title, /Minecraft — home/);
+
+    const outsider = makeInteraction('command', {
+      commandName: 'status',
+      userId: OUTSIDER,
+      guildId: '888888888888888888',
+    });
+    await handlers.handleInteraction(outsider);
+    assert.equal(outsider.replyPayload.content, 'Not authorized.');
+
+    const dm = makeInteraction('command', { commandName: 'status', guildId: null });
+    await handlers.handleInteraction(dm);
+    assert.equal(dm.replyPayload.content, 'Not authorized.');
+
+    assert.equal(agent.calls.filter((c) => c[0] === 'getStatus').length, 1);
   } finally {
     confirms.stop();
   }
