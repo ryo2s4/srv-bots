@@ -68,6 +68,9 @@ const commands = [
     .addIntegerOption((o) =>
       o.setName('minutes').setDescription('Session lifetime in minutes (1-30, default 10)').setMinValue(1).setMaxValue(30)
     ),
+
+  // Discord slash command names cannot contain dots, so ryouko2s.watch is exposed as ryouko2s-watch.
+  builder('ryouko2s-watch', 'Get a working ryouko2s.watch link (creates a tunnel if needed)'),
 ];
 
 function commandData() {

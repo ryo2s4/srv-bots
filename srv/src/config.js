@@ -7,6 +7,8 @@ const path = require('node:path');
 const DEFAULT_AGENT_URL = 'http://127.0.0.1:8787';
 const DEFAULT_CONTROL_MINUTES = 10;
 const MAX_CONTROL_MINUTES = 30;
+const DEFAULT_WATCH_TARGET_URL = 'http://127.0.0.1:8788';
+const DEFAULT_WATCH_PUBLIC_URLS = Object.freeze(['https://ryouko2s.watch', 'https://ryouko2s.com']);
 const DISCORD_ID_RE = /^\d{15,21}$/;
 const LOOPBACK_NAME_RE = /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/;
 
@@ -35,26 +37,65 @@ function isLoopbackHost(rawHostname) {
 
 // srv-agent's admin API is loopback-only. Keep the bot from ever pointing at a
 // public/LAN address by mistake.
-function validateAgentUrl(raw) {
+function parseLoopbackOrigin(raw, name) {
   let url;
   try {
     url = new URL(String(raw ?? '').trim());
   } catch {
-    throw new Error('SRV_AGENT_URL must be a valid URL');
+    throw new Error(`${name} must be a valid URL`);
   }
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-    throw new Error('SRV_AGENT_URL must use http or https');
+    throw new Error(`${name} must use http or https`);
   }
   if (!isLoopbackHost(url.hostname)) {
-    throw new Error('SRV_AGENT_URL must point to loopback (srv-agent admin is loopback-only)');
+    throw new Error(`${name} must point to loopback`);
   }
   if (url.username || url.password) {
-    throw new Error('SRV_AGENT_URL must not contain credentials');
+    throw new Error(`${name} must not contain credentials`);
   }
-  if (url.pathname && url.pathname !== '/') {
-    throw new Error('SRV_AGENT_URL must not contain a path');
+  if ((url.pathname && url.pathname !== '/') || url.search || url.hash) {
+    throw new Error(`${name} must not contain a path`);
   }
   return url.origin;
+}
+
+function validateAgentUrl(raw) {
+  return parseLoopbackOrigin(raw, 'SRV_AGENT_URL');
+}
+
+// Public watch listener on srv-agent (127.0.0.1:8788). Loopback only.
+function validateWatchTargetUrl(raw) {
+  return parseLoopbackOrigin(raw, 'WATCH_TARGET_URL');
+}
+
+function parsePublicUrls(raw, defaults = DEFAULT_WATCH_PUBLIC_URLS) {
+  const pieces = Array.isArray(raw)
+    ? raw
+    : raw === undefined || raw === null
+      ? defaults
+      : String(raw).split(/[\s,]+/);
+  const urls = [];
+  for (const piece of pieces) {
+    const s = String(piece ?? '').trim();
+    if (!s) continue;
+    let url;
+    try {
+      url = new URL(s);
+    } catch {
+      throw new Error(`WATCH_PUBLIC_URLS contains an invalid URL: ${s}`);
+    }
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+      throw new Error(`WATCH_PUBLIC_URLS must use http or https: ${s}`);
+    }
+    if (url.username || url.password) {
+      throw new Error(`WATCH_PUBLIC_URLS must not contain credentials: ${s}`);
+    }
+    if ((url.pathname && url.pathname !== '/') || url.search || url.hash) {
+      throw new Error(`WATCH_PUBLIC_URLS entries must not contain a path: ${s}`);
+    }
+    if (!urls.includes(url.origin)) urls.push(url.origin);
+  }
+  return urls;
 }
 
 function parseControlMinutes(raw, fallback, name) {
@@ -116,6 +157,20 @@ function loadConfig(env = process.env, options = {}) {
     errors.push(err.message);
   }
 
+  let watchTargetUrl = DEFAULT_WATCH_TARGET_URL;
+  try {
+    watchTargetUrl = validateWatchTargetUrl(env.WATCH_TARGET_URL || DEFAULT_WATCH_TARGET_URL);
+  } catch (err) {
+    errors.push(err.message);
+  }
+
+  let watchPublicUrls = [...DEFAULT_WATCH_PUBLIC_URLS];
+  try {
+    watchPublicUrls = parsePublicUrls(env.WATCH_PUBLIC_URLS);
+  } catch (err) {
+    errors.push(err.message);
+  }
+
   if (errors.length) {
     throw new Error(`Invalid SRV configuration: ${errors.join('; ')}`);
   }
@@ -129,6 +184,8 @@ function loadConfig(env = process.env, options = {}) {
     cloudflaredBin: resolveCloudflaredBin(env, options),
     defaultControlMinutes,
     maxControlMinutes: MAX_CONTROL_MINUTES,
+    watchTargetUrl,
+    watchPublicUrls: Object.freeze([...watchPublicUrls]),
     botName: 'srv',
   });
 }
@@ -136,12 +193,16 @@ function loadConfig(env = process.env, options = {}) {
 module.exports = {
   DEFAULT_AGENT_URL,
   DEFAULT_CONTROL_MINUTES,
+  DEFAULT_WATCH_PUBLIC_URLS,
+  DEFAULT_WATCH_TARGET_URL,
   MAX_CONTROL_MINUTES,
   clean,
   isLoopbackHost,
   isValidDiscordId,
   loadConfig,
   parseOwners,
+  parsePublicUrls,
   resolveCloudflaredBin,
   validateAgentUrl,
+  validateWatchTargetUrl,
 };

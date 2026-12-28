@@ -6,6 +6,7 @@ const { Client, GatewayIntentBits, Events, ActivityType } = require('discord.js'
 const { loadConfig } = require('./config');
 const { AgentClient } = require('./agent');
 const { TunnelManager } = require('./tunnel');
+const { WatchLinkManager } = require('./watch');
 const { ConfirmStore } = require('./confirm');
 const { commandData } = require('./commands');
 const { createHandlers } = require('./handlers');
@@ -29,7 +30,13 @@ const tunnel = new TunnelManager({
   logger,
 });
 const confirms = new ConfirmStore();
-const handlers = createHandlers({ config, agent, tunnel, confirms, logger });
+const watchLink = new WatchLinkManager({
+  targetUrl: config.watchTargetUrl,
+  publicUrls: config.watchPublicUrls,
+  cloudflaredBin: config.cloudflaredBin,
+  logger,
+});
+const handlers = createHandlers({ config, agent, tunnel, watchLink, confirms, logger });
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 
 function inviteUrl() {
@@ -119,6 +126,11 @@ async function shutdown(signal, code = 0) {
     logger.warn(`[srv] tunnel shutdown failed: ${err.message}`);
   }
   try {
+    await watchLink.stop('shutdown');
+  } catch (err) {
+    logger.warn(`[srv] watch tunnel shutdown failed: ${err.message}`);
+  }
+  try {
     confirms.stop();
   } catch {
     // ignore
@@ -139,6 +151,7 @@ process.on('SIGTERM', () => {
 });
 process.on('exit', () => {
   tunnel.forceKillSync();
+  watchLink.forceKillSync();
 });
 process.on('unhandledRejection', (reason) => {
   logger.error(`[srv] unhandled rejection: ${reason?.stack || reason}`);

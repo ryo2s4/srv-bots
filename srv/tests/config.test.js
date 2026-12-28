@@ -3,12 +3,16 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
+  DEFAULT_WATCH_PUBLIC_URLS,
+  DEFAULT_WATCH_TARGET_URL,
   MAX_CONTROL_MINUTES,
   isLoopbackHost,
   loadConfig,
   parseOwners,
+  parsePublicUrls,
   resolveCloudflaredBin,
   validateAgentUrl,
+  validateWatchTargetUrl,
 } = require('../src/config');
 
 const BASE_ENV = {
@@ -27,6 +31,10 @@ test('loadConfig parses valid env and defaults', () => {
   assert.equal(cfg.cloudflaredBin, '/home/tester/.local/bin/cloudflared');
   assert.equal(cfg.defaultControlMinutes, 10);
   assert.equal(cfg.maxControlMinutes, MAX_CONTROL_MINUTES);
+  assert.equal(cfg.watchTargetUrl, DEFAULT_WATCH_TARGET_URL);
+  assert.equal(cfg.watchTargetUrl, 'http://127.0.0.1:8788');
+  assert.deepEqual(cfg.watchPublicUrls, [...DEFAULT_WATCH_PUBLIC_URLS]);
+  assert.deepEqual(cfg.watchPublicUrls, ['https://ryouko2s.watch', 'https://ryouko2s.com']);
 });
 
 test('loadConfig supports multiple owners, quotes, and overrides', () => {
@@ -38,6 +46,8 @@ test('loadConfig supports multiple owners, quotes, and overrides', () => {
       SRV_AGENT_URL: 'http://localhost:8787/',
       CLOUDFLARED_BIN: '/opt/cloudflared',
       CONTROL_DEFAULT_MINUTES: '5',
+      WATCH_TARGET_URL: 'http://localhost:8788/',
+      WATCH_PUBLIC_URLS: ' https://watch.example.com/ , https://watch.example.com, http://backup.example.com ',
     },
     { homeDir: '/home/tester', existsSync: () => false }
   );
@@ -46,6 +56,16 @@ test('loadConfig supports multiple owners, quotes, and overrides', () => {
   assert.equal(cfg.agentUrl, 'http://localhost:8787');
   assert.equal(cfg.cloudflaredBin, '/opt/cloudflared');
   assert.equal(cfg.defaultControlMinutes, 5);
+  assert.equal(cfg.watchTargetUrl, 'http://localhost:8788');
+  assert.deepEqual(cfg.watchPublicUrls, ['https://watch.example.com', 'http://backup.example.com']);
+});
+
+test('loadConfig allows disabling public watch probes with an empty WATCH_PUBLIC_URLS', () => {
+  const cfg = loadConfig(
+    { ...BASE_ENV, WATCH_PUBLIC_URLS: '' },
+    { homeDir: '/home/tester', existsSync: () => false }
+  );
+  assert.deepEqual(cfg.watchPublicUrls, []);
 });
 
 test('loadConfig defaults to global mode when GUILD_ID is omitted or blank', () => {
@@ -77,6 +97,14 @@ test('loadConfig rejects invalid minutes, bad IDs, and non-loopback agent URLs',
   assert.throws(() => loadConfig({ ...BASE_ENV, SRV_AGENT_URL: 'https://example.com' }, { existsSync: () => false }), /loopback/);
   assert.throws(() => loadConfig({ ...BASE_ENV, SRV_AGENT_URL: 'http://user:pass@127.0.0.1:8787' }, { existsSync: () => false }), /credentials/);
   assert.throws(() => loadConfig({ ...BASE_ENV, SRV_AGENT_URL: 'http://127.0.0.1:8787/api' }, { existsSync: () => false }), /path/);
+  assert.throws(() => loadConfig({ ...BASE_ENV, WATCH_TARGET_URL: 'http://192.168.1.5:8788' }, { existsSync: () => false }), /WATCH_TARGET_URL must point to loopback/);
+  assert.throws(() => loadConfig({ ...BASE_ENV, WATCH_TARGET_URL: 'https://example.com' }, { existsSync: () => false }), /WATCH_TARGET_URL must point to loopback/);
+  assert.throws(() => loadConfig({ ...BASE_ENV, WATCH_TARGET_URL: 'http://user:pass@127.0.0.1:8788' }, { existsSync: () => false }), /credentials/);
+  assert.throws(() => loadConfig({ ...BASE_ENV, WATCH_TARGET_URL: 'http://127.0.0.1:8788/watch' }, { existsSync: () => false }), /path/);
+  assert.throws(() => loadConfig({ ...BASE_ENV, WATCH_PUBLIC_URLS: 'not a url' }, { existsSync: () => false }), /WATCH_PUBLIC_URLS/);
+  assert.throws(() => loadConfig({ ...BASE_ENV, WATCH_PUBLIC_URLS: 'ftp://example.com' }, { existsSync: () => false }), /WATCH_PUBLIC_URLS/);
+  assert.throws(() => loadConfig({ ...BASE_ENV, WATCH_PUBLIC_URLS: 'https://user:pass@example.com' }, { existsSync: () => false }), /WATCH_PUBLIC_URLS/);
+  assert.throws(() => loadConfig({ ...BASE_ENV, WATCH_PUBLIC_URLS: 'https://example.com/watch' }, { existsSync: () => false }), /WATCH_PUBLIC_URLS/);
 });
 
 test('validateAgentUrl allows loopback forms only', () => {
@@ -88,6 +116,33 @@ test('validateAgentUrl allows loopback forms only', () => {
   assert.equal(isLoopbackHost('128.0.0.1'), false);
   assert.throws(() => validateAgentUrl('ftp://127.0.0.1:8787'), /http or https/);
   assert.throws(() => validateAgentUrl('not a url'), /valid URL/);
+});
+
+test('watch URL helpers validate loopback targets and parse public URL lists', () => {
+  assert.equal(validateWatchTargetUrl('http://127.0.0.1:8788'), 'http://127.0.0.1:8788');
+  assert.equal(validateWatchTargetUrl('http://localhost:8788/'), 'http://localhost:8788');
+  assert.equal(validateWatchTargetUrl('http://[::1]:8788'), 'http://[::1]:8788');
+  assert.throws(() => validateWatchTargetUrl('http://0.0.0.0:8788'), /loopback/);
+  assert.throws(() => validateWatchTargetUrl('http://192.168.10.5:8788'), /loopback/);
+  assert.throws(() => validateWatchTargetUrl('ftp://127.0.0.1:8788'), /http or https/);
+  assert.throws(() => validateWatchTargetUrl('not a url'), /valid URL/);
+  assert.throws(() => validateWatchTargetUrl('http://127.0.0.1:8788/?x=1'), /path/);
+
+  assert.deepEqual(parsePublicUrls(undefined), [...DEFAULT_WATCH_PUBLIC_URLS]);
+  assert.deepEqual(parsePublicUrls(null), [...DEFAULT_WATCH_PUBLIC_URLS]);
+  assert.deepEqual(parsePublicUrls(''), []);
+  assert.deepEqual(parsePublicUrls('   '), []);
+  assert.deepEqual(parsePublicUrls('https://a.example.com, https://a.example.com/ https://b.example.com'), [
+    'https://a.example.com',
+    'https://b.example.com',
+  ]);
+  assert.deepEqual(parsePublicUrls(['https://a.example.com', '', 'http://b.example.com/']), [
+    'https://a.example.com',
+    'http://b.example.com',
+  ]);
+  assert.throws(() => parsePublicUrls('ftp://a.example.com'), /http or https/);
+  assert.throws(() => parsePublicUrls('https://a.example.com/x'), /path/);
+  assert.throws(() => parsePublicUrls('https://u:p@a.example.com'), /credentials/);
 });
 
 test('resolveCloudflaredBin prefers env, then ~/.local/bin, then PATH', () => {

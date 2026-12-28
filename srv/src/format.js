@@ -302,6 +302,35 @@ function controlEmbedData(snapshot, { now = Date.now(), alreadyActive = false, n
   };
 }
 
+function watchLinkEmbedData(result) {
+  const url = String(result?.url || '');
+  const isPublic = result?.source === 'public';
+  const created = Boolean(result?.created);
+  const reused = Boolean(result?.reused);
+  const lines = ['**Open ryouko2s.watch:**', url, ''];
+  const fields = [];
+  if (isPublic) {
+    lines.push('An existing Cloudflare tunnel is working — using the public address.');
+    fields.push(field('Status', '🟢 Working tunnel', true));
+    fields.push(field('Tunnel', 'Public domain', true));
+  } else if (created) {
+    lines.push('No working tunnel was found, so SRV started a temporary Cloudflare quick tunnel to the watch site.');
+    fields.push(field('Status', '🟢 Quick tunnel started', true));
+    fields.push(field('Tunnel', 'Temporary', true));
+    fields.push(field('Stays online', 'While SRV is running', true));
+  } else {
+    lines.push('The temporary Cloudflare quick tunnel is still working — reusing it.');
+    fields.push(field('Status', '🟢 Quick tunnel active', true));
+    fields.push(field('Tunnel', 'Temporary (reused)', true));
+  }
+  return {
+    title: '🌐 ryouko2s.watch',
+    description: truncate(lines.join('\n'), 3500),
+    color: COLORS.green,
+    fields,
+  };
+}
+
 function confirmEmbedData(title, description, confirmLabel = 'Confirm') {
   return {
     title: `⚠️ ${title}`,
@@ -342,4 +371,5 @@ module.exports = {
   stripAnsi,
   timeTag,
   truncate,
+  watchLinkEmbedData,
 };

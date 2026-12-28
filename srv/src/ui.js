@@ -166,6 +166,16 @@ function controlPayload(snapshot, opts = {}) {
   };
 }
 
+function watchLinkPayload(result) {
+  const payload = { embeds: [toEmbed(fmt.watchLinkEmbedData(result))], components: [] };
+  if (result?.url) {
+    payload.components = [
+      row(new ButtonBuilder().setLabel('Open ryouko2s.watch').setStyle(ButtonStyle.Link).setURL(result.url)),
+    ];
+  }
+  return payload;
+}
+
 module.exports = {
   backupCreatedPayload,
   backupListPayload,
@@ -182,4 +192,5 @@ module.exports = {
   simplePayload,
   statusPayload,
   toEmbed,
+  watchLinkPayload,
 };

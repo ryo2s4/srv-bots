@@ -20,6 +20,32 @@ commands registered only in, and restricted to, one private server.
 | `/backup server:<name> action:list\|create\|restore [file] [note]` | Lists backups, creates one, or restores a backup after an explicit confirmation (with a safety backup first). |
 | `/bots action:status\|restart\|logs [bot]` | Shows bot unit states, restarts a bot after confirmation, or shows its recent logs. |
 | `/control action:start\|status\|stop [minutes]` | Opens/closes a temporary Cloudflare quick tunnel to the `srv-agent` admin UI. Default 10 minutes, max 30. |
+| `/ryouko2s-watch` | Returns a working link to the watch site: checks the public domains first, then starts/reuses a temporary Cloudflare quick tunnel to the public watch listener. |
+
+> Discord slash command names cannot contain dots, so the `ryouko2s.watch`
+> command is registered as `/ryouko2s-watch`.
+
+### `/ryouko2s-watch`
+
+Running `/ryouko2s-watch` checks for a working public link and replies with it:
+
+1. First confirms the local public watch listener (`WATCH_TARGET_URL`, default
+   `http://127.0.0.1:8788`) is responding. If it is down, the command reports
+   the error instead of starting a tunnel to a dead site.
+2. Probes every URL in `WATCH_PUBLIC_URLS` (default
+   `https://ryouko2s.watch,https://ryouko2s.com`) in parallel. The first one
+   answering with a 2xx/3xx response is returned as the working public link.
+3. If no public URL works, reuses a healthy Cloudflare quick tunnel owned by
+   SRV, or starts one with
+   `cloudflared tunnel --no-autoupdate --url <WATCH_TARGET_URL>` and waits for
+   its `trycloudflare.com` URL to answer before returning it. Quick tunnels are
+   cached in memory and reused on later calls, replaced if they stop responding,
+   and closed on bot shutdown or restart. Set `WATCH_PUBLIC_URLS=` (empty) to
+   skip public probing and always use a quick tunnel.
+
+The reply is ephemeral and includes the URL plus an **Open ryouko2s.watch** link
+button. Unlike `/control`, this tunnel points directly at the public watch
+listener (never the admin port) and is not cookie-gated.
 
 ### `/control` security model
 
@@ -82,10 +108,14 @@ OWNER_IDS=...            # comma-separated Discord user IDs
 SRV_AGENT_URL=http://127.0.0.1:8787
 CLOUDFLARED_BIN=/home/ryo2s/.local/bin/cloudflared
 CONTROL_DEFAULT_MINUTES=10
+WATCH_TARGET_URL=http://127.0.0.1:8788
+# Comma-separated public links to probe first; leave empty to always use a quick tunnel
+WATCH_PUBLIC_URLS=https://ryouko2s.watch,https://ryouko2s.com
 ```
 
 `.env` is gitignored and must stay mode `0600`. Runtime state is in memory
-only (confirmations expire after 2 minutes; tunnels after their timer).
+only (confirmations expire after 2 minutes; `/control` tunnels after their
+timer; the `/ryouko2s-watch` quick tunnel while SRV runs).
 
 ## Build / deploy / test
 
@@ -115,6 +145,10 @@ journalctl --user -u discord-bot@srv -f
   where SRV is a member.
 - `SRV_AGENT_URL` must be a loopback URL; the bot refuses non-loopback agent
   addresses.
+- `WATCH_TARGET_URL` must also be a loopback URL. Keep it on the public watch
+  listener port (`127.0.0.1:8788`), never the admin port (`8787`): the
+  `/ryouko2s-watch` quick tunnel exposes that target directly without the
+  `/control` cookie gate.
 - Destructive actions (Minecraft stop/restart, backup restore, bot restart) use
   short-lived, one-time confirmations bound to the owner and guild.
 - `/control` sessions auto-expire and are closed on shutdown. If the host is

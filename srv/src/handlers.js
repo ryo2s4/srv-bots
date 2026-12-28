@@ -8,7 +8,7 @@ const { BACKUP_RE, SERVER_NAME_RE, BOT_NAME_RE } = require('./agent');
 const CONFIRM_TTL_MS = 120000;
 const PAST_TENSE = { start: 'Started', stop: 'Stopped', restart: 'Restarted' };
 
-function createHandlers({ config, agent, tunnel, confirms, logger = console }) {
+function createHandlers({ config, agent, tunnel, watchLink, confirms, logger = console }) {
   function isAllowed(interaction) {
     if (!config.ownerIds.has(interaction.user?.id)) return false;
     if (!interaction.guildId) return false; // DMs are never allowed
@@ -77,6 +77,9 @@ function createHandlers({ config, agent, tunnel, confirms, logger = console }) {
         break;
       case 'control':
         await handleControlCommand(interaction);
+        break;
+      case 'ryouko2s-watch':
+        await handleWatchCommand(interaction);
         break;
       default:
         await interaction.reply(ui.ephemeral({ content: 'Unknown command.' }));
@@ -336,6 +339,19 @@ function createHandlers({ config, agent, tunnel, confirms, logger = console }) {
       }
     } catch (err) {
       await replyError(interaction, 'Control tunnel failed', err);
+    }
+  }
+
+  async function handleWatchCommand(interaction) {
+    await interaction.deferReply(ui.ephemeral({}));
+    try {
+      if (!watchLink || typeof watchLink.resolve !== 'function') {
+        throw new Error('Watch link service is not configured.');
+      }
+      const result = await watchLink.resolve();
+      await interaction.editReply(ui.watchLinkPayload(result));
+    } catch (err) {
+      await replyError(interaction, 'ryouko2s.watch link failed', err);
     }
   }
 

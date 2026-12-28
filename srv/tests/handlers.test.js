@@ -215,7 +215,7 @@ function embed(payload) {
   return typeof embeds[0].toJSON === 'function' ? embeds[0].toJSON() : embeds[0];
 }
 
-function setup(overrides = {}) {
+function setup(overrides = {}, deps = {}) {
   const agent = makeAgent();
   const tunnel = new FakeTunnel();
   const confirms = new ConfirmStore({ cleanupMs: 100000 });
@@ -230,10 +230,25 @@ function setup(overrides = {}) {
     config,
     agent,
     tunnel,
+    watchLink: deps.watchLink,
     confirms,
     logger: { info() {}, warn() {}, error() {} },
   });
   return { agent, tunnel, confirms, handlers };
+}
+
+class FakeWatchLink {
+  constructor(results = []) {
+    this.results = Array.isArray(results) ? results : [results];
+    this.calls = 0;
+  }
+
+  async resolve() {
+    this.calls += 1;
+    const next = this.results[Math.min(this.calls - 1, this.results.length - 1)];
+    if (next instanceof Error) throw next;
+    return next;
+  }
 }
 
 test('access control rejects outsiders, other guilds, and DMs before touching srv-agent', async () => {
@@ -321,6 +336,80 @@ test('/control is ephemeral, defaults to 10 minutes, passes explicit minutes, an
     assert.deepEqual(tunnel.stops, ['button']);
     assert.match(embed(stop.edits.at(-1)).title, /Control tunnel closed/);
     assert.equal(agent.calls.length, 0);
+  } finally {
+    confirms.stop();
+  }
+});
+
+test('/ryouko2s-watch is ephemeral, returns a link button, and reports public, new, and reused tunnels', async () => {
+  const watchLink = new FakeWatchLink([
+    { url: 'https://ryouko2s.watch', source: 'public', reused: true, created: false, state: 'active' },
+    { url: 'https://fresh-one.trycloudflare.com', source: 'quick', reused: false, created: true, state: 'active' },
+    { url: 'https://fresh-one.trycloudflare.com', source: 'quick', reused: true, created: false, state: 'active' },
+  ]);
+  const { agent, confirms, handlers } = setup({}, { watchLink });
+  try {
+    const publicCmd = makeInteraction('command', { commandName: 'ryouko2s-watch' });
+    await handlers.handleInteraction(publicCmd);
+    assert.equal(publicCmd.deferOpts.flags, MessageFlags.Ephemeral);
+    assert.equal(watchLink.calls, 1);
+    const publicEmbed = embed(publicCmd.edits.at(-1));
+    assert.match(publicEmbed.title, /ryouko2s\.watch/);
+    assert.match(publicEmbed.description, /https:\/\/ryouko2s\.watch/);
+    const publicButton = publicCmd.edits.at(-1).components[0].components[0];
+    assert.equal(publicButton.data.style, 5); // Link
+    assert.equal(publicButton.data.url, 'https://ryouko2s.watch');
+    assert.equal(publicButton.data.label, 'Open ryouko2s.watch');
+    assert.equal(publicButton.data.custom_id, undefined);
+
+    const createdCmd = makeInteraction('command', { commandName: 'ryouko2s-watch' });
+    await handlers.handleInteraction(createdCmd);
+    assert.equal(createdCmd.deferOpts.flags, MessageFlags.Ephemeral);
+    assert.match(embed(createdCmd.edits.at(-1)).description, /No working tunnel was found/);
+    assert.equal(createdCmd.edits.at(-1).components[0].components[0].data.url, 'https://fresh-one.trycloudflare.com');
+
+    const reusedCmd = makeInteraction('command', { commandName: 'ryouko2s-watch' });
+    await handlers.handleInteraction(reusedCmd);
+    assert.match(embed(reusedCmd.edits.at(-1)).description, /still working/);
+    assert.equal(watchLink.calls, 3);
+    assert.equal(agent.calls.length, 0);
+  } finally {
+    confirms.stop();
+  }
+});
+
+test('/ryouko2s-watch reports tunnel failures and is denied to outsiders', async () => {
+  const watchLink = new FakeWatchLink([new Error('Local watch site is not responding'), new Error('should not be called')]);
+  const { confirms, handlers } = setup({}, { watchLink });
+  try {
+    const failed = makeInteraction('command', { commandName: 'ryouko2s-watch' });
+    await handlers.handleInteraction(failed);
+    assert.equal(failed.deferOpts.flags, MessageFlags.Ephemeral);
+    const failedEmbed = embed(failed.edits.at(-1));
+    assert.match(failedEmbed.title, /ryouko2s\.watch link failed/);
+    assert.equal(failedEmbed.color, 0xed4245);
+    assert.match(failedEmbed.description, /Local watch site is not responding/);
+    assert.equal(failed.edits.at(-1).components.length, 0);
+
+    const outsider = makeInteraction('command', { commandName: 'ryouko2s-watch', userId: OUTSIDER });
+    await handlers.handleInteraction(outsider);
+    assert.equal(outsider.replyPayload.content, 'Not authorized.');
+    assert.equal(outsider.replyPayload.flags, MessageFlags.Ephemeral);
+    assert.equal(watchLink.calls, 1);
+
+    const dm = makeInteraction('command', { commandName: 'ryouko2s-watch', guildId: null });
+    await handlers.handleInteraction(dm);
+    assert.equal(dm.replyPayload.content, 'Not authorized.');
+    assert.equal(watchLink.calls, 1);
+
+    const unconfigured = setup();
+    try {
+      const cmd = makeInteraction('command', { commandName: 'ryouko2s-watch' });
+      await unconfigured.handlers.handleInteraction(cmd);
+      assert.match(embed(cmd.edits.at(-1)).description, /Watch link service is not configured/);
+    } finally {
+      unconfigured.confirms.stop();
+    }
   } finally {
     confirms.stop();
   }

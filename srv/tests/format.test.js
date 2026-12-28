@@ -134,6 +134,39 @@ test('botsEmbedData and controlEmbedData represent state', () => {
   assert.match(starting.description, /Starting/);
 });
 
+test('watchLinkEmbedData describes public, started, and reused tunnel links', () => {
+  const publicLink = fmt.watchLinkEmbedData({
+    url: 'https://ryouko2s.watch',
+    source: 'public',
+    reused: true,
+    created: false,
+  });
+  assert.equal(publicLink.title, '🌐 ryouko2s.watch');
+  assert.equal(publicLink.color, fmt.COLORS.green);
+  assert.match(publicLink.description, /https:\/\/ryouko2s\.watch/);
+  assert.match(publicLink.description, /existing Cloudflare tunnel/);
+  assert.match(publicLink.fields.map((f) => f.value).join(' '), /Working tunnel/);
+
+  const started = fmt.watchLinkEmbedData({
+    url: 'https://fresh.trycloudflare.com',
+    source: 'quick',
+    reused: false,
+    created: true,
+  });
+  assert.match(started.description, /https:\/\/fresh\.trycloudflare\.com/);
+  assert.match(started.description, /No working tunnel was found/);
+  assert.match(started.fields.map((f) => f.value).join(' '), /Quick tunnel started/);
+
+  const reused = fmt.watchLinkEmbedData({
+    url: 'https://fresh.trycloudflare.com',
+    source: 'quick',
+    reused: true,
+    created: false,
+  });
+  assert.match(reused.description, /still working/);
+  assert.match(reused.fields.map((f) => f.value).join(' '), /Quick tunnel active/);
+});
+
 test('error and confirm embeds truncate user-facing text', () => {
   const err = fmt.errorEmbedData('Failed', new Error('x'.repeat(3000)));
   assert.ok(err.description.length <= 1900);
