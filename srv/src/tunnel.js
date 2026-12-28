@@ -7,7 +7,7 @@ const { ControlGate } = require('./gate');
 const { validateAgentUrl } = require('./config');
 const { stripAnsi } = require('./format');
 
-const FAST_TUNNEL_RE = /https:\/\/[a-z0-9-]+\.trycloudflare\.com(?![a-z0-9.-])/gi;
+const FAST_TUNNEL_RE = /https:\/\/(?:[a-z0-9-]+\.)+trycloudflare\.com(?![a-z0-9.-])/gi;
 
 function extractQuickTunnelUrl(text) {
   if (typeof text !== 'string') return null;

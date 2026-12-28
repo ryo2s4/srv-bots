@@ -105,8 +105,13 @@ test('extractQuickTunnelUrl parses cloudflared log lines strictly', () => {
     extractQuickTunnelUrl('2026-12-27T00:00:00Z INF |  https://cave-compaq-follow.trycloudflare.com  |'),
     'https://cave-compaq-follow.trycloudflare.com'
   );
+  assert.equal(
+    extractQuickTunnelUrl('2026-12-28T16:43:48Z INF |  https://longer-ten-excerpt-venice.z1.trycloudflare.com  |'),
+    'https://longer-ten-excerpt-venice.z1.trycloudflare.com'
+  );
   assert.equal(extractQuickTunnelUrl('first https://a-b.trycloudflare.com then https://c-d.trycloudflare.com'), 'https://c-d.trycloudflare.com');
   assert.equal(extractQuickTunnelUrl('HTTPS://ABC-D.TRYCLOUDFLARE.COM'), 'https://abc-d.trycloudflare.com');
+  assert.equal(extractQuickTunnelUrl('https://x.z1.trycloudflare.com.evil.example'), null);
   assert.equal(extractQuickTunnelUrl('https://x.trycloudflare.com.evil.example'), null);
   assert.equal(extractQuickTunnelUrl('https://evil-trycloudflare.com'), null);
   assert.equal(extractQuickTunnelUrl('no url here'), null);
